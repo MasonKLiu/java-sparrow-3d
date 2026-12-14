@@ -229,6 +229,12 @@ body,
   border-color: #3d352f;
 }
 
+.chip-active:hover,
+.btn-active:hover {
+  background: #2b2520;
+  color: #fff;
+}
+
 .btn-primary {
   background: #df6b7d;
   color: #fff;
