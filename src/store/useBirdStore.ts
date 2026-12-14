@@ -4,6 +4,7 @@ import {
   type BirdMorph,
   type CagePropConfig,
 } from '../utils/shareCage';
+import { sparrowAudio } from '../utils/sparrowAudio';
 
 export type BirdBehavior = 'Idle' | 'Hop' | 'Peck' | 'Mochi';
 export type ModelMode = 'glb' | 'whitebox';
@@ -21,11 +22,15 @@ interface PersistedState {
   hunger: number;
   props: CagePropConfig[];
   quality: RenderQuality;
+  soundEnabled: boolean;
 }
 
 interface BirdStoreState extends PersistedState {
   behavior: BirdBehavior;
   isPetting: boolean;
+  isBathing: boolean;
+  editMode: boolean;
+  selectedPropId: string | null;
   milletSeeds: MilletSeed[];
   modelMode: ModelMode;
   loadedFromShareUrl: boolean;
@@ -35,9 +40,15 @@ interface BirdStoreState extends PersistedState {
   setBehavior: (behavior: BirdBehavior) => void;
   setIsPetting: (petting: boolean) => void;
   petBird: () => void;
+  triggerBath: () => void;
   addMillet: (position: [number, number, number]) => void;
   consumeMillet: (id: string) => void;
   toggleProp: (id: string) => void;
+  updatePropPosition: (id: string, position: [number, number, number]) => void;
+  resetProps: () => void;
+  setEditMode: (enabled: boolean) => void;
+  setSelectedPropId: (id: string | null) => void;
+  setSoundEnabled: (enabled: boolean) => void;
   setModelMode: (mode: ModelMode) => void;
   setQuality: (quality: RenderQuality) => void;
 }
@@ -57,6 +68,7 @@ const DEFAULT_PERSISTED: PersistedState = {
   hunger: 75,
   props: DEFAULT_PROPS,
   quality: 'balanced',
+  soundEnabled: true,
 };
 
 function readLocalStorage(): Partial<PersistedState> | null {
@@ -100,6 +112,10 @@ function getInitialState(): PersistedState & { loadedFromShareUrl: boolean } {
       fromStorage?.quality === 'high' || fromStorage?.quality === 'balanced'
         ? fromStorage.quality
         : DEFAULT_PERSISTED.quality,
+    soundEnabled:
+      typeof fromStorage?.soundEnabled === 'boolean'
+        ? fromStorage.soundEnabled
+        : DEFAULT_PERSISTED.soundEnabled,
   };
 
   return {
@@ -109,11 +125,17 @@ function getInitialState(): PersistedState & { loadedFromShareUrl: boolean } {
 }
 
 const initial = getInitialState();
+sparrowAudio.setEnabled(initial.soundEnabled);
+
+let bathTimeoutId: number | null = null;
 
 export const useBirdStore = create<BirdStoreState>((set) => ({
   ...initial,
   behavior: 'Idle',
   isPetting: false,
+  isBathing: false,
+  editMode: false,
+  selectedPropId: null,
   milletSeeds: [],
   modelMode: 'glb',
 
@@ -126,12 +148,33 @@ export const useBirdStore = create<BirdStoreState>((set) => ({
 
   setIsPetting: (isPetting) => set({ isPetting }),
 
-  petBird: () =>
+  petBird: () => {
+    sparrowAudio.playHappyTrill();
     set((state) => ({
       behavior: 'Mochi',
       isPetting: true,
       intimacy: Math.min(100, state.intimacy + 3),
-    })),
+    }));
+  },
+
+  triggerBath: () => {
+    sparrowAudio.playSplash();
+    if (bathTimeoutId !== null && typeof window !== 'undefined') {
+      window.clearTimeout(bathTimeoutId);
+    }
+    set((state) => ({
+      isBathing: true,
+      intimacy: Math.min(100, state.intimacy + 2),
+      props: state.props.map((p) =>
+        p.type === 'bath' ? { ...p, enabled: true } : p
+      ),
+    }));
+    if (typeof window !== 'undefined') {
+      bathTimeoutId = window.setTimeout(() => {
+        useBirdStore.setState({ isBathing: false });
+      }, 2400);
+    }
+  },
 
   addMillet: (position) =>
     set((state) => {
@@ -143,12 +186,14 @@ export const useBirdStore = create<BirdStoreState>((set) => ({
       return { milletSeeds: seeds };
     }),
 
-  consumeMillet: (id) =>
+  consumeMillet: (id) => {
+    sparrowAudio.playPeck();
     set((state) => ({
       milletSeeds: state.milletSeeds.filter((s) => s.id !== id),
       hunger: Math.min(100, state.hunger + 8),
       intimacy: Math.min(100, state.intimacy + 2),
-    })),
+    }));
+  },
 
   toggleProp: (id) =>
     set((state) => ({
@@ -156,6 +201,30 @@ export const useBirdStore = create<BirdStoreState>((set) => ({
         p.id === id ? { ...p, enabled: !p.enabled } : p
       ),
     })),
+
+  updatePropPosition: (id, position) =>
+    set((state) => ({
+      props: state.props.map((p) => (p.id === id ? { ...p, position } : p)),
+    })),
+
+  resetProps: () =>
+    set({
+      props: DEFAULT_PROPS.map((p) => ({
+        ...p,
+        position: [...p.position] as [number, number, number],
+      })),
+      selectedPropId: null,
+    }),
+
+  setEditMode: (editMode) =>
+    set({ editMode, selectedPropId: editMode ? null : null }),
+
+  setSelectedPropId: (selectedPropId) => set({ selectedPropId }),
+
+  setSoundEnabled: (soundEnabled) => {
+    sparrowAudio.setEnabled(soundEnabled);
+    set({ soundEnabled });
+  },
 
   setModelMode: (modelMode) => set({ modelMode }),
 
@@ -172,6 +241,7 @@ if (typeof window !== 'undefined') {
       hunger: state.hunger,
       props: state.props,
       quality: state.quality,
+      soundEnabled: state.soundEnabled,
     };
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot));

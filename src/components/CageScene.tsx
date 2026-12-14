@@ -1,23 +1,88 @@
-import { Suspense } from 'react';
+import { Suspense, useCallback, useEffect, useState } from 'react';
 import { Canvas, type ThreeEvent } from '@react-three/fiber';
 import { ContactShadows, OrbitControls } from '@react-three/drei';
 import { useBirdStore } from '../store/useBirdStore';
 import { ModelErrorBoundary } from './ModelErrorBoundary';
 import { JavaSparrowGLB } from './JavaSparrowGLB';
 import { JavaSparrowWhitebox } from './JavaSparrowWhitebox';
+import { BathSplashParticles } from './BathSplashParticles';
 import type { CagePropConfig } from '../utils/shareCage';
 
-function CageProp({ prop }: { prop: CagePropConfig }) {
+const MAX_PROP_RADIUS = 1.02;
+
+function clampToCage(x: number, z: number): [number, number] {
+  const len = Math.hypot(x, z);
+  if (len <= MAX_PROP_RADIUS) return [x, z];
+  const scale = MAX_PROP_RADIUS / len;
+  return [x * scale, z * scale];
+}
+
+interface CagePropProps {
+  prop: CagePropConfig;
+  editMode: boolean;
+  isSelected: boolean;
+  onStartDrag: (id: string) => void;
+  onBathClick: () => void;
+}
+
+function CageProp({
+  prop,
+  editMode,
+  isSelected,
+  onStartDrag,
+  onBathClick,
+}: CagePropProps) {
   if (!prop.enabled) return null;
+
+  const handlePointerDown = (e: ThreeEvent<PointerEvent>) => {
+    if (editMode) {
+      e.stopPropagation();
+      onStartDrag(prop.id);
+    } else if (prop.type === 'bath') {
+      e.stopPropagation();
+      onBathClick();
+    }
+  };
+
+  const highlightRing = editMode && (
+    <mesh
+      position={[0, -prop.position[1] + 0.008, 0]}
+      rotation={[-Math.PI / 2, 0, 0]}
+    >
+      <ringGeometry args={[0.24, 0.28, 32]} />
+      <meshBasicMaterial
+        color={isSelected ? '#df6b7d' : '#c9a06c'}
+        transparent
+        opacity={isSelected ? 0.9 : 0.45}
+      />
+    </mesh>
+  );
+
+  const cursorHandlers = {
+    onPointerDown: handlePointerDown,
+    onPointerOver: (e: ThreeEvent<PointerEvent>) => {
+      if (editMode || prop.type === 'bath') {
+        e.stopPropagation();
+        document.body.style.cursor = editMode ? 'grab' : 'pointer';
+      }
+    },
+    onPointerOut: () => {
+      document.body.style.cursor = 'auto';
+    },
+  };
 
   if (prop.type === 'perch') {
     return (
-      <group position={prop.position}>
+      <group position={prop.position} {...cursorHandlers}>
+        {highlightRing}
         <mesh rotation={[0, 0, Math.PI / 2]} castShadow receiveShadow>
-          <cylinderGeometry args={[0.022, 0.022, 1.35, 14]} />
-          <meshStandardMaterial color="#c89d70" roughness={0.85} />
+          <cylinderGeometry args={[0.022, 0.022, 1.15, 14]} />
+          <meshStandardMaterial
+            color={isSelected ? '#e0b07a' : '#c89d70'}
+            roughness={0.85}
+          />
         </mesh>
-        {([-0.55, 0.55] as const).map((x) => (
+        {([-0.46, 0.46] as const).map((x) => (
           <mesh key={x} position={[x, -0.18, 0]} castShadow>
             <cylinderGeometry args={[0.016, 0.02, 0.36, 10]} />
             <meshStandardMaterial color="#b3885c" roughness={0.88} />
@@ -29,10 +94,14 @@ function CageProp({ prop }: { prop: CagePropConfig }) {
 
   if (prop.type === 'swing') {
     return (
-      <group position={prop.position}>
+      <group position={prop.position} {...cursorHandlers}>
+        {highlightRing}
         <mesh position={[0, -0.22, 0]} rotation={[0, 0, Math.PI / 2]} castShadow>
           <cylinderGeometry args={[0.016, 0.016, 0.34, 12]} />
-          <meshStandardMaterial color="#d2a87b" roughness={0.82} />
+          <meshStandardMaterial
+            color={isSelected ? '#e7bd8e' : '#d2a87b'}
+            roughness={0.82}
+          />
         </mesh>
         {([-0.15, 0.15] as const).map((x) => (
           <mesh key={x} position={[x, 0.04, 0]}>
@@ -46,10 +115,14 @@ function CageProp({ prop }: { prop: CagePropConfig }) {
 
   // Water bath bowl
   return (
-    <group position={prop.position}>
+    <group position={prop.position} {...cursorHandlers}>
+      {highlightRing}
       <mesh castShadow receiveShadow>
         <cylinderGeometry args={[0.22, 0.18, 0.08, 24]} />
-        <meshStandardMaterial color="#e6eff5" roughness={0.35} />
+        <meshStandardMaterial
+          color={isSelected ? '#d6ecff' : '#e6eff5'}
+          roughness={0.35}
+        />
       </mesh>
       <mesh position={[0, 0.032, 0]} rotation={[-Math.PI / 2, 0, 0]}>
         <circleGeometry args={[0.19, 24]} />
@@ -64,21 +137,86 @@ function CageProp({ prop }: { prop: CagePropConfig }) {
   );
 }
 
-function CageEnvironment() {
+interface CageEnvironmentProps {
+  draggingPropId: string | null;
+  setDraggingPropId: (id: string | null) => void;
+}
+
+function CageEnvironment({
+  draggingPropId,
+  setDraggingPropId,
+}: CageEnvironmentProps) {
   const addMillet = useBirdStore((s) => s.addMillet);
   const milletSeeds = useBirdStore((s) => s.milletSeeds);
   const props = useBirdStore((s) => s.props);
+  const editMode = useBirdStore((s) => s.editMode);
+  const selectedPropId = useBirdStore((s) => s.selectedPropId);
+  const setSelectedPropId = useBirdStore((s) => s.setSelectedPropId);
+  const updatePropPosition = useBirdStore((s) => s.updatePropPosition);
+  const isBathing = useBirdStore((s) => s.isBathing);
+  const triggerBath = useBirdStore((s) => s.triggerBath);
+  const quality = useBirdStore((s) => s.quality);
+
+  const draggingProp = props.find((p) => p.id === draggingPropId) ?? null;
+  const bathProp = props.find((p) => p.type === 'bath' && p.enabled) ?? null;
+
+  const handleStartDrag = useCallback(
+    (id: string) => {
+      setSelectedPropId(id);
+      setDraggingPropId(id);
+      document.body.style.cursor = 'grabbing';
+    },
+    [setSelectedPropId, setDraggingPropId]
+  );
+
+  const handleDragMove = (e: ThreeEvent<PointerEvent>) => {
+    if (!draggingProp) return;
+    e.stopPropagation();
+    const [cx, cz] = clampToCage(e.point.x, e.point.z);
+    updatePropPosition(draggingProp.id, [
+      Number(cx.toFixed(3)),
+      draggingProp.position[1],
+      Number(cz.toFixed(3)),
+    ]);
+  };
+
+  const handleEndDrag = useCallback(() => {
+    if (draggingPropId) {
+      setDraggingPropId(null);
+      document.body.style.cursor = 'auto';
+    }
+  }, [draggingPropId, setDraggingPropId]);
+
+  useEffect(() => {
+    window.addEventListener('pointerup', handleEndDrag);
+    return () => window.removeEventListener('pointerup', handleEndDrag);
+  }, [handleEndDrag]);
 
   const handleFloorClick = (e: ThreeEvent<MouseEvent>) => {
     e.stopPropagation();
-    const { x, z } = e.point;
-    const clampedX = Math.max(-1.05, Math.min(1.05, x));
-    const clampedZ = Math.max(-0.95, Math.min(0.95, z));
+    if (editMode) {
+      setSelectedPropId(null);
+      return;
+    }
+    const [clampedX, clampedZ] = clampToCage(e.point.x, e.point.z);
     addMillet([clampedX, 0.014, clampedZ]);
   };
 
   return (
     <group>
+      {/* Invisible horizontal drag plane active only while dragging a prop */}
+      {draggingProp && (
+        <mesh
+          position={[0, draggingProp.position[1], 0]}
+          rotation={[-Math.PI / 2, 0, 0]}
+          onPointerMove={handleDragMove}
+          onPointerUp={handleEndDrag}
+        >
+          <planeGeometry args={[8, 8]} />
+          <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+        </mesh>
+      )}
+
       {/* Clickable Cage Floor Tray */}
       <mesh
         rotation={[-Math.PI / 2, 0, 0]}
@@ -87,7 +225,10 @@ function CageEnvironment() {
         onClick={handleFloorClick}
       >
         <circleGeometry args={[1.35, 48]} />
-        <meshStandardMaterial color="#f2eadf" roughness={0.92} />
+        <meshStandardMaterial
+          color={editMode ? '#efe5d6' : '#f2eadf'}
+          roughness={0.92}
+        />
       </mesh>
 
       {/* Subtle Wooden Tray Rim */}
@@ -104,16 +245,33 @@ function CageEnvironment() {
         </mesh>
       ))}
 
-      {/* Cage Props */}
+      {/* Cage Props (draggable in edit mode) */}
       {props.map((prop) => (
-        <CageProp key={prop.id} prop={prop} />
+        <CageProp
+          key={prop.id}
+          prop={prop}
+          editMode={editMode}
+          isSelected={selectedPropId === prop.id}
+          onStartDrag={handleStartDrag}
+          onBathClick={triggerBath}
+        />
       ))}
+
+      {/* InstancedMesh Water-Bath Splash Particles */}
+      {bathProp && (
+        <BathSplashParticles
+          position={bathProp.position}
+          active={isBathing}
+          count={quality === 'high' ? 80 : 48}
+        />
+      )}
     </group>
   );
 }
 
 export function CageScene() {
   const quality = useBirdStore((s) => s.quality);
+  const [draggingPropId, setDraggingPropId] = useState<string | null>(null);
   const dpr: [number, number] = quality === 'high' ? [1, 2] : [1, 1.5];
 
   return (
@@ -149,7 +307,10 @@ export function CageScene() {
           color="#ffe9d6"
         />
 
-        <CageEnvironment />
+        <CageEnvironment
+          draggingPropId={draggingPropId}
+          setDraggingPropId={setDraggingPropId}
+        />
 
         {/* Pre-flight Rule 3: Automatic 404 fallback to Whitebox bird */}
         <ModelErrorBoundary fallback={<JavaSparrowWhitebox />}>
@@ -169,6 +330,7 @@ export function CageScene() {
 
         <OrbitControls
           makeDefault
+          enabled={draggingPropId === null}
           target={[0, 0.22, 0]}
           enablePan={false}
           minDistance={0.75}
