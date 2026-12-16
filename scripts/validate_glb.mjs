@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { NodeIO } from '@gltf-transform/core';
-import { KHRONOS_EXTENSIONS } from '@gltf-transform/extensions';
+import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import draco3d from 'draco3dgltf';
 
 const MAX_FILE_BYTES = 2.0 * 1024 * 1024; // 2.0 MB
@@ -44,7 +44,7 @@ async function main() {
   const sizeMB = stat.size / (1024 * 1024);
 
   const io = new NodeIO()
-    .registerExtensions(KHRONOS_EXTENSIONS)
+    .registerExtensions(ALL_EXTENSIONS)
     .registerDependencies({
       'draco3d.decoder': await draco3d.createDecoderModule(),
       'draco3d.encoder': await draco3d.createEncoderModule(),

@@ -207,8 +207,36 @@ def generate_feather_cards() -> None:
 
     card_obj = bpy.data.objects.new("Mesh_FeatherCards", mesh)
     card_obj.matrix_world = Matrix(body.matrix_world)
+    if body.parent is not None:
+        card_obj.parent = body.parent
+
+    # Attach soft feathered alpha-cutout material so cards look like fluffy feather tips
+    mat = bpy.data.materials.new(name="Mat_FeatherCards")
+    mat.use_nodes = True
+    bsdf = mat.node_tree.nodes.get("Principled BSDF")
+    if bsdf:
+        img = bpy.data.images.new(name="FeatherCard_RGBA", width=64, height=64, alpha=True)
+        pixels = []
+        for py in range(64):
+            v = py / 63.0
+            for px in range(64):
+                u = (px / 63.0) * 2.0 - 1.0
+                # Soft teardrop feather silhouette
+                width_at_v = math.sin(max(0.0, min(1.0, v)) * math.pi) * 0.78
+                dist = abs(u) / max(0.08, width_at_v)
+                alpha = max(0.0, min(1.0, 1.0 - dist * dist)) if 0.05 < v < 0.96 else 0.0
+                pixels.extend([0.97, 0.96, 0.94, alpha])
+        img.pixels.foreach_set(pixels)
+        img.pack()
+        tex_node = mat.node_tree.nodes.new("ShaderNodeTexImage")
+        tex_node.image = img
+        mat.node_tree.links.new(tex_node.outputs["Color"], bsdf.inputs["Base Color"])
+        mat.node_tree.links.new(tex_node.outputs["Alpha"], bsdf.inputs["Alpha"])
+        bsdf.inputs["Roughness"].default_value = 0.82
+    card_obj.data.materials.append(mat)
+
     bpy.context.collection.objects.link(card_obj)
-    print(f"[process_bird] Generated Mesh_FeatherCards with {len(faces)} quads")
+    print(f"[process_bird] Generated Mesh_FeatherCards with {len(faces)} feathered quads")
 
 
 def export_glb(out_path: str) -> None:

@@ -103,13 +103,23 @@ export function JavaSparrowGLB() {
           clearcoat: 0.6,
           clearcoatRoughness: 0.22,
         });
-      } else if (obj.name === 'Mesh_Eyes') {
-        obj.material = upgradeStandardToPhysical(rawMat, {
-          roughness: 0.05,
-          metalness: 0.1,
-          clearcoat: 1.0,
-          clearcoatRoughness: 0.05,
-        });
+      } else if (obj.name === 'Mesh_Eyes' || obj.name.startsWith('Mesh_Eyes_')) {
+        const isRing = rawMat.name.toLowerCase().includes('ring');
+        obj.material = upgradeStandardToPhysical(
+          rawMat,
+          isRing
+            ? {
+                roughness: 0.42,
+                metalness: 0.0,
+                clearcoat: 0.25,
+              }
+            : {
+                roughness: 0.05,
+                metalness: 0.1,
+                clearcoat: 1.0,
+                clearcoatRoughness: 0.05,
+              }
+        );
       } else if (obj.name === 'Mesh_FeatherCards') {
         const cardMat = rawMat.clone();
         if (
