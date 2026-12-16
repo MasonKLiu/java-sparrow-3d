@@ -83,21 +83,27 @@ def join_objects(objs: list[bpy.types.Object], name: str) -> bpy.types.Object:
 
 
 def apply_equirectangular_uv(obj: bpy.types.Object) -> None:
+    """
+    Seamless bilateral side-profile UV projection (zero back/front UV seam):
+      u = 0 at front/face (-Y min) -> u = 1 at tail tip (+Y max)
+      v = 0 at lower belly (Z min) -> v = 1 at top of crown (Z max)
+    """
     mesh = obj.data
     if not mesh.uv_layers:
         mesh.uv_layers.new(name="UVMap")
     uv_layer = mesh.uv_layers.active.data
 
+    ys = [v.co.y for v in mesh.vertices]
     zs = [v.co.z for v in mesh.vertices]
+    y_min, y_max = min(ys), max(ys)
     z_min, z_max = min(zs), max(zs)
+    y_span = max(1e-5, y_max - y_min)
     z_span = max(1e-5, z_max - z_min)
 
     for poly in mesh.polygons:
         for loop_idx in poly.loop_indices:
             v = mesh.vertices[mesh.loops[loop_idx].vertex_index].co
-            # Forward is -Y in Blender -> angle 0 -> u = 0.5
-            angle = math.atan2(v.x, -v.y)
-            u = 0.5 + angle / (2.0 * math.pi)
+            u = (v.y - y_min) / y_span
             v_coord = (v.z - z_min) / z_span
             uv_layer[loop_idx].uv = (u, v_coord)
 
@@ -301,9 +307,9 @@ def build_animations(root: bpy.types.Object) -> None:
             (20, (0, 0, 0), (0, 0, 0)),
         ],
         "Mochi": [
-            (1, (0, 0, -0.045), (0.04, 0, 0)),
-            (20, (0, 0, -0.050), (0.05, 0, 0)),
-            (40, (0, 0, -0.045), (0.04, 0, 0)),
+            (1, (0, 0, 0), (0.03, 0, 0)),
+            (20, (0, 0, -0.004), (0.04, 0, 0)),
+            (40, (0, 0, 0), (0.03, 0, 0)),
         ],
     }
 

@@ -157,8 +157,8 @@ def generate_feather_cards() -> None:
     faces: list[tuple[int, int, int, int]] = []
     uvs: list[tuple[float, float]] = []
 
-    card_w = 0.018
-    card_h = 0.026
+    card_w = 0.013
+    card_h = 0.017
     sampled = 0
 
     for v in body.data.vertices:
@@ -170,7 +170,7 @@ def generate_feather_cards() -> None:
         if weight < 0.35:
             continue
         sampled += 1
-        if sampled % 3 != 0:
+        if sampled % 4 != 0:
             continue
 
         normal = v.normal.normalized()
@@ -180,14 +180,14 @@ def generate_feather_cards() -> None:
         tangent.normalize()
         bitangent = normal.cross(tangent).normalized()
 
-        base = v.co + normal * 0.002
+        base = v.co + normal * 0.001
         idx = len(verts)
         verts.extend(
             [
                 tuple(base - tangent * (card_w * 0.5)),
                 tuple(base + tangent * (card_w * 0.5)),
-                tuple(base + tangent * (card_w * 0.5) + bitangent * card_h + normal * 0.004),
-                tuple(base - tangent * (card_w * 0.5) + bitangent * card_h + normal * 0.004),
+                tuple(base + tangent * (card_w * 0.5) - bitangent * card_h + normal * 0.002),
+                tuple(base - tangent * (card_w * 0.5) - bitangent * card_h + normal * 0.002),
             ]
         )
         faces.append((idx, idx + 1, idx + 2, idx + 3))
@@ -206,9 +206,11 @@ def generate_feather_cards() -> None:
             uv_layer.data[loop_idx].uv = uv
 
     card_obj = bpy.data.objects.new("Mesh_FeatherCards", mesh)
-    card_obj.matrix_world = Matrix(body.matrix_world)
     if body.parent is not None:
         card_obj.parent = body.parent
+        card_obj.matrix_local = Matrix(body.matrix_local)
+    else:
+        card_obj.matrix_world = Matrix(body.matrix_world)
 
     # Attach soft feathered alpha-cutout material so cards look like fluffy feather tips
     mat = bpy.data.materials.new(name="Mat_FeatherCards")
