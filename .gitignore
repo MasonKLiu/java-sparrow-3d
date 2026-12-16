@@ -7,6 +7,7 @@ dist-ssr/
 # Raw 3D high-poly assets & intermediate builds (excluded from VCS)
 assets/raw/
 assets/build/
+assets/references/
 *.blend
 *.blend1
 

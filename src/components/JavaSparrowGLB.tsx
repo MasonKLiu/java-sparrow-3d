@@ -148,6 +148,7 @@ export function JavaSparrowGLB() {
     let cancelled = false;
     const loader = new THREE.TextureLoader();
     const texUrl = `./textures/morph_${morph}.webp`;
+    const normalUrl = './textures/feather_normal.webp';
 
     loader.load(
       texUrl,
@@ -167,6 +168,28 @@ export function JavaSparrowGLB() {
         // Optional external texture not present yet; keep embedded GLB albedo
       }
     );
+
+    if (!mat.normalMap) {
+      loader.load(
+        normalUrl,
+        (normalTex) => {
+          if (cancelled) {
+            normalTex.dispose();
+            return;
+          }
+          normalTex.flipY = false;
+          normalTex.colorSpace = THREE.NoColorSpace;
+          normalTex.needsUpdate = true;
+          mat.normalMap = normalTex;
+          mat.normalScale = new THREE.Vector2(0.55, 0.55);
+          mat.needsUpdate = true;
+        },
+        undefined,
+        () => {
+          // Optional feather normal map not present yet
+        }
+      );
+    }
 
     return () => {
       cancelled = true;
