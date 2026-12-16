@@ -209,6 +209,11 @@ def generate_feather_cards() -> None:
     if body.parent is not None:
         card_obj.parent = body.parent
         card_obj.matrix_local = Matrix(body.matrix_local)
+        if body.parent.type == "ARMATURE":
+            vg_pelvis = card_obj.vertex_groups.new(name="Pelvis")
+            vg_pelvis.add(list(range(len(verts))), 1.0, "REPLACE")
+            arm_mod = card_obj.modifiers.new(name="Armature", type="ARMATURE")
+            arm_mod.object = body.parent
     else:
         card_obj.matrix_world = Matrix(body.matrix_world)
 

@@ -9,6 +9,7 @@ import { sparrowAudio } from '../utils/sparrowAudio';
 export type BirdBehavior = 'Idle' | 'Hop' | 'Peck' | 'Mochi';
 export type ModelMode = 'glb' | 'whitebox';
 export type RenderQuality = 'balanced' | 'high';
+export type AmbiencePreset = 'day' | 'sunset' | 'night';
 
 export interface MilletSeed {
   id: string;
@@ -23,6 +24,8 @@ interface PersistedState {
   props: CagePropConfig[];
   quality: RenderQuality;
   soundEnabled: boolean;
+  ambience: AmbiencePreset;
+  showCageBars: boolean;
 }
 
 interface BirdStoreState extends PersistedState {
@@ -30,6 +33,7 @@ interface BirdStoreState extends PersistedState {
   isPetting: boolean;
   isBathing: boolean;
   editMode: boolean;
+  zenMode: boolean;
   selectedPropId: string | null;
   milletSeeds: MilletSeed[];
   modelMode: ModelMode;
@@ -47,8 +51,11 @@ interface BirdStoreState extends PersistedState {
   updatePropPosition: (id: string, position: [number, number, number]) => void;
   resetProps: () => void;
   setEditMode: (enabled: boolean) => void;
+  setZenMode: (enabled: boolean) => void;
   setSelectedPropId: (id: string | null) => void;
   setSoundEnabled: (enabled: boolean) => void;
+  setAmbience: (ambience: AmbiencePreset) => void;
+  setShowCageBars: (show: boolean) => void;
   setModelMode: (mode: ModelMode) => void;
   setQuality: (quality: RenderQuality) => void;
 }
@@ -69,6 +76,8 @@ const DEFAULT_PERSISTED: PersistedState = {
   props: DEFAULT_PROPS,
   quality: 'balanced',
   soundEnabled: true,
+  ambience: 'day',
+  showCageBars: true,
 };
 
 function readLocalStorage(): Partial<PersistedState> | null {
@@ -116,6 +125,16 @@ function getInitialState(): PersistedState & { loadedFromShareUrl: boolean } {
       typeof fromStorage?.soundEnabled === 'boolean'
         ? fromStorage.soundEnabled
         : DEFAULT_PERSISTED.soundEnabled,
+    ambience:
+      fromStorage?.ambience === 'day' ||
+      fromStorage?.ambience === 'sunset' ||
+      fromStorage?.ambience === 'night'
+        ? fromStorage.ambience
+        : DEFAULT_PERSISTED.ambience,
+    showCageBars:
+      typeof fromStorage?.showCageBars === 'boolean'
+        ? fromStorage.showCageBars
+        : DEFAULT_PERSISTED.showCageBars,
   };
 
   return {
@@ -135,6 +154,7 @@ export const useBirdStore = create<BirdStoreState>((set) => ({
   isPetting: false,
   isBathing: false,
   editMode: false,
+  zenMode: false,
   selectedPropId: null,
   milletSeeds: [],
   modelMode: 'glb',
@@ -217,7 +237,10 @@ export const useBirdStore = create<BirdStoreState>((set) => ({
     }),
 
   setEditMode: (editMode) =>
-    set({ editMode, selectedPropId: editMode ? null : null }),
+    set({ editMode, selectedPropId: null, zenMode: editMode ? false : false }),
+
+  setZenMode: (zenMode) =>
+    set({ zenMode, editMode: zenMode ? false : false }),
 
   setSelectedPropId: (selectedPropId) => set({ selectedPropId }),
 
@@ -225,6 +248,10 @@ export const useBirdStore = create<BirdStoreState>((set) => ({
     sparrowAudio.setEnabled(soundEnabled);
     set({ soundEnabled });
   },
+
+  setAmbience: (ambience) => set({ ambience }),
+
+  setShowCageBars: (showCageBars) => set({ showCageBars }),
 
   setModelMode: (modelMode) => set({ modelMode }),
 
@@ -242,6 +269,8 @@ if (typeof window !== 'undefined') {
       props: state.props,
       quality: state.quality,
       soundEnabled: state.soundEnabled,
+      ambience: state.ambience,
+      showCageBars: state.showCageBars,
     };
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot));

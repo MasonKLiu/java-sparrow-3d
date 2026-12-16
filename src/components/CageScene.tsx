@@ -1,12 +1,22 @@
 import { Suspense, useCallback, useEffect, useState } from 'react';
 import { Canvas, type ThreeEvent } from '@react-three/fiber';
-import { ContactShadows, OrbitControls } from '@react-three/drei';
-import { useBirdStore } from '../store/useBirdStore';
+import {
+  ContactShadows,
+  Environment,
+  Lightformer,
+  OrbitControls,
+} from '@react-three/drei';
+import { useBirdStore, type AmbiencePreset } from '../store/useBirdStore';
 import { ModelErrorBoundary } from './ModelErrorBoundary';
 import { JavaSparrowGLB } from './JavaSparrowGLB';
 import { JavaSparrowWhitebox } from './JavaSparrowWhitebox';
 import { BathSplashParticles } from './BathSplashParticles';
-import type { CagePropConfig } from '../utils/shareCage';
+import {
+  AmbientSunMotes,
+  BrassSanctuaryDome,
+  CageProp,
+  useBeddingTexture,
+} from './CageProps';
 
 const MAX_PROP_RADIUS = 1.02;
 
@@ -17,125 +27,54 @@ function clampToCage(x: number, z: number): [number, number] {
   return [x * scale, z * scale];
 }
 
-interface CagePropProps {
-  prop: CagePropConfig;
-  editMode: boolean;
-  isSelected: boolean;
-  onStartDrag: (id: string) => void;
-  onBathClick: () => void;
-}
-
-function CageProp({
-  prop,
-  editMode,
-  isSelected,
-  onStartDrag,
-  onBathClick,
-}: CagePropProps) {
-  if (!prop.enabled) return null;
-
-  const handlePointerDown = (e: ThreeEvent<PointerEvent>) => {
-    if (editMode) {
-      e.stopPropagation();
-      onStartDrag(prop.id);
-    } else if (prop.type === 'bath') {
-      e.stopPropagation();
-      onBathClick();
-    }
-  };
-
-  const highlightRing = editMode && (
-    <mesh
-      position={[0, -prop.position[1] + 0.008, 0]}
-      rotation={[-Math.PI / 2, 0, 0]}
-    >
-      <ringGeometry args={[0.24, 0.28, 32]} />
-      <meshBasicMaterial
-        color={isSelected ? '#df6b7d' : '#c9a06c'}
-        transparent
-        opacity={isSelected ? 0.9 : 0.45}
-      />
-    </mesh>
-  );
-
-  const cursorHandlers = {
-    onPointerDown: handlePointerDown,
-    onPointerOver: (e: ThreeEvent<PointerEvent>) => {
-      if (editMode || prop.type === 'bath') {
-        e.stopPropagation();
-        document.body.style.cursor = editMode ? 'grab' : 'pointer';
-      }
-    },
-    onPointerOut: () => {
-      document.body.style.cursor = 'auto';
-    },
-  };
-
-  if (prop.type === 'perch') {
-    return (
-      <group position={prop.position} {...cursorHandlers}>
-        {highlightRing}
-        <mesh rotation={[0, 0, Math.PI / 2]} castShadow receiveShadow>
-          <cylinderGeometry args={[0.022, 0.022, 1.15, 14]} />
-          <meshStandardMaterial
-            color={isSelected ? '#e0b07a' : '#c89d70'}
-            roughness={0.85}
-          />
-        </mesh>
-        {([-0.46, 0.46] as const).map((x) => (
-          <mesh key={x} position={[x, -0.18, 0]} castShadow>
-            <cylinderGeometry args={[0.016, 0.02, 0.36, 10]} />
-            <meshStandardMaterial color="#b3885c" roughness={0.88} />
-          </mesh>
-        ))}
-      </group>
-    );
+const AMBIENCE_THEMES: Record<
+  AmbiencePreset,
+  {
+    bg: string;
+    fog: string;
+    hemiSky: string;
+    hemiGround: string;
+    hemiInt: number;
+    sunColor: string;
+    sunInt: number;
+    rimColor: string;
+    rimInt: number;
   }
-
-  if (prop.type === 'swing') {
-    return (
-      <group position={prop.position} {...cursorHandlers}>
-        {highlightRing}
-        <mesh position={[0, -0.22, 0]} rotation={[0, 0, Math.PI / 2]} castShadow>
-          <cylinderGeometry args={[0.016, 0.016, 0.34, 12]} />
-          <meshStandardMaterial
-            color={isSelected ? '#e7bd8e' : '#d2a87b'}
-            roughness={0.82}
-          />
-        </mesh>
-        {([-0.15, 0.15] as const).map((x) => (
-          <mesh key={x} position={[x, 0.04, 0]}>
-            <cylinderGeometry args={[0.004, 0.004, 0.52, 8]} />
-            <meshStandardMaterial color="#8e949e" metalness={0.5} roughness={0.4} />
-          </mesh>
-        ))}
-      </group>
-    );
-  }
-
-  // Water bath bowl
-  return (
-    <group position={prop.position} {...cursorHandlers}>
-      {highlightRing}
-      <mesh castShadow receiveShadow>
-        <cylinderGeometry args={[0.22, 0.18, 0.08, 24]} />
-        <meshStandardMaterial
-          color={isSelected ? '#d6ecff' : '#e6eff5'}
-          roughness={0.35}
-        />
-      </mesh>
-      <mesh position={[0, 0.032, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-        <circleGeometry args={[0.19, 24]} />
-        <meshPhysicalMaterial
-          color="#9ad7f5"
-          roughness={0.08}
-          transmission={0.35}
-          clearcoat={0.9}
-        />
-      </mesh>
-    </group>
-  );
-}
+> = {
+  day: {
+    bg: '#f4efe7',
+    fog: '#f4efe7',
+    hemiSky: '#fffdf9',
+    hemiGround: '#d8cbb8',
+    hemiInt: 1.05,
+    sunColor: '#fff7eb',
+    sunInt: 1.45,
+    rimColor: '#ffe7ce',
+    rimInt: 0.65,
+  },
+  sunset: {
+    bg: '#f2e2d4',
+    fog: '#f2e2d4',
+    hemiSky: '#ffd9b8',
+    hemiGround: '#a88474',
+    hemiInt: 0.9,
+    sunColor: '#ffb57a',
+    sunInt: 1.65,
+    rimColor: '#ff9a76',
+    rimInt: 0.85,
+  },
+  night: {
+    bg: '#1c222e',
+    fog: '#1c222e',
+    hemiSky: '#8ea8cf',
+    hemiGround: '#2f2925',
+    hemiInt: 0.65,
+    sunColor: '#ffe2b8',
+    sunInt: 1.1,
+    rimColor: '#7da5d9',
+    rimInt: 0.7,
+  },
+};
 
 interface CageEnvironmentProps {
   draggingPropId: string | null;
@@ -146,6 +85,7 @@ function CageEnvironment({
   draggingPropId,
   setDraggingPropId,
 }: CageEnvironmentProps) {
+  const beddingTex = useBeddingTexture();
   const addMillet = useBirdStore((s) => s.addMillet);
   const milletSeeds = useBirdStore((s) => s.milletSeeds);
   const props = useBirdStore((s) => s.props);
@@ -155,6 +95,7 @@ function CageEnvironment({
   const updatePropPosition = useBirdStore((s) => s.updatePropPosition);
   const isBathing = useBirdStore((s) => s.isBathing);
   const triggerBath = useBirdStore((s) => s.triggerBath);
+  const showCageBars = useBirdStore((s) => s.showCageBars);
   const quality = useBirdStore((s) => s.quality);
 
   const draggingProp = props.find((p) => p.id === draggingPropId) ?? null;
@@ -217,35 +158,53 @@ function CageEnvironment({
         </mesh>
       )}
 
-      {/* Clickable Cage Floor Tray */}
+      {/* Natural Bedding Cage Floor Tray (offset slightly above plinth to avoid Z-fighting) */}
       <mesh
         rotation={[-Math.PI / 2, 0, 0]}
-        position={[0, 0, 0]}
+        position={[0, 0.001, 0]}
         receiveShadow
         onClick={handleFloorClick}
       >
-        <circleGeometry args={[1.35, 48]} />
+        <circleGeometry args={[1.35, 64]} />
         <meshStandardMaterial
-          color={editMode ? '#efe5d6' : '#f2eadf'}
-          roughness={0.92}
+          map={beddingTex}
+          color={editMode ? '#f0e4d2' : '#ffffff'}
+          roughness={0.94}
         />
       </mesh>
 
-      {/* Subtle Wooden Tray Rim */}
-      <mesh position={[0, 0.02, 0]} rotation={[Math.PI / 2, 0, 0]} receiveShadow>
-        <torusGeometry args={[1.35, 0.035, 12, 48]} />
-        <meshStandardMaterial color="#d4b48f" roughness={0.8} />
+      {/* Crafted Ceramic & Oak Base Plinth (top cap at y = -0.007) */}
+      <mesh position={[0, -0.052, 0]} receiveShadow>
+        <cylinderGeometry args={[1.41, 1.34, 0.09, 64]} />
+        <meshStandardMaterial color="#d2b490" roughness={0.74} />
+      </mesh>
+      <mesh position={[0, 0.018, 0]} rotation={[Math.PI / 2, 0, 0]} receiveShadow>
+        <torusGeometry args={[1.37, 0.032, 14, 64]} />
+        <meshStandardMaterial color="#c49f74" roughness={0.72} />
       </mesh>
 
-      {/* Scattered Millet Seeds */}
+      {/* Architectural Brass Sanctuary Dome */}
+      <BrassSanctuaryDome visible={showCageBars} />
+
+      {/* Scattered Golden Millet Clusters */}
       {milletSeeds.map((seed) => (
-        <mesh key={seed.id} position={seed.position} castShadow>
-          <sphereGeometry args={[0.016, 10, 10]} />
-          <meshStandardMaterial color="#eab64d" roughness={0.7} />
-        </mesh>
+        <group key={seed.id} position={seed.position}>
+          <mesh castShadow>
+            <sphereGeometry args={[0.014, 10, 10]} />
+            <meshStandardMaterial color="#eab342" roughness={0.62} />
+          </mesh>
+          <mesh position={[0.013, -0.002, 0.008]} castShadow>
+            <sphereGeometry args={[0.01, 8, 8]} />
+            <meshStandardMaterial color="#d89b32" roughness={0.68} />
+          </mesh>
+          <mesh position={[-0.011, -0.002, -0.009]} castShadow>
+            <sphereGeometry args={[0.011, 8, 8]} />
+            <meshStandardMaterial color="#f2c45a" roughness={0.6} />
+          </mesh>
+        </group>
       ))}
 
-      {/* Cage Props (draggable in edit mode) */}
+      {/* Handcrafted Cage Props (draggable in edit mode) */}
       {props.map((prop) => (
         <CageProp
           key={prop.id}
@@ -265,31 +224,59 @@ function CageEnvironment({
           count={quality === 'high' ? 80 : 48}
         />
       )}
+
+      <AmbientSunMotes count={quality === 'high' ? 36 : 22} />
     </group>
   );
 }
 
 export function CageScene() {
   const quality = useBirdStore((s) => s.quality);
+  const ambience = useBirdStore((s) => s.ambience);
   const [draggingPropId, setDraggingPropId] = useState<string | null>(null);
   const dpr: [number, number] = quality === 'high' ? [1, 2] : [1, 1.5];
+  const theme = AMBIENCE_THEMES[ambience];
 
   return (
     <div className="canvas-wrapper">
       <Canvas
         shadows
         dpr={dpr}
-        camera={{ position: [0.85, 0.78, 1.55], fov: 38, near: 0.05, far: 30 }}
-        gl={{ antialias: true, powerPreference: 'default' }}
+        camera={{ position: [0.82, 0.72, 1.52], fov: 36, near: 0.05, far: 30 }}
+        gl={{
+          antialias: true,
+          powerPreference: 'default',
+          toneMappingExposure: ambience === 'night' ? 1.05 : 1.08,
+        }}
       >
-        <color attach="background" args={['#f6f3ee']} />
-        <fog attach="fog" args={['#f6f3ee', 4.5, 12]} />
+        <color attach="background" args={[theme.bg]} />
+        <fog attach="fog" args={[theme.fog, 4.8, 12.5]} />
 
-        {/* Warm daylight + soft rim light for fluffy feather silhouette */}
-        <hemisphereLight args={['#fffdf8', '#d7cbbd', 1.15]} />
+        {/* Studio IBL Environment for glossy eyes, clearcoat beak, ceramic & brass */}
+        <Environment resolution={128}>
+          <Lightformer
+            form="rect"
+            intensity={ambience === 'night' ? 0.9 : 2.2}
+            color={ambience === 'sunset' ? '#ffd2a6' : '#fffaf0'}
+            scale={[4, 4, 1]}
+            position={[3, 4, 3]}
+            target={[0, 0.3, 0]}
+          />
+          <Lightformer
+            form="ring"
+            intensity={ambience === 'night' ? 0.7 : 1.4}
+            color={ambience === 'night' ? '#8ab4f8' : '#ffe8cc'}
+            scale={3}
+            position={[-3, 2.5, -2]}
+            target={[0, 0.3, 0]}
+          />
+        </Environment>
+
+        <hemisphereLight args={[theme.hemiSky, theme.hemiGround, theme.hemiInt]} />
         <directionalLight
-          position={[2.4, 3.6, 2.2]}
-          intensity={1.35}
+          position={[2.4, 3.8, 2.2]}
+          intensity={theme.sunInt}
+          color={theme.sunColor}
           castShadow
           shadow-mapSize-width={quality === 'high' ? 1024 : 512}
           shadow-mapSize-height={quality === 'high' ? 1024 : 512}
@@ -299,12 +286,12 @@ export function CageScene() {
           shadow-camera-right={1.8}
           shadow-camera-top={1.8}
           shadow-camera-bottom={-1.8}
-          shadow-bias={-0.0005}
+          shadow-bias={-0.0004}
         />
         <directionalLight
-          position={[-2.2, 1.8, -2.0]}
-          intensity={0.55}
-          color="#ffe9d6"
+          position={[-2.2, 1.9, -2.0]}
+          intensity={theme.rimInt}
+          color={theme.rimColor}
         />
 
         <CageEnvironment
@@ -321,9 +308,9 @@ export function CageScene() {
 
         <ContactShadows
           position={[0, 0.002, 0]}
-          opacity={0.32}
+          opacity={ambience === 'night' ? 0.45 : 0.32}
           scale={3.2}
-          blur={2.2}
+          blur={2.1}
           far={1.2}
           resolution={quality === 'high' ? 512 : 256}
         />
@@ -331,11 +318,13 @@ export function CageScene() {
         <OrbitControls
           makeDefault
           enabled={draggingPropId === null}
-          target={[0, 0.22, 0]}
+          target={[0, 0.26, 0]}
           enablePan={false}
-          minDistance={0.75}
+          enableDamping
+          dampingFactor={0.07}
+          minDistance={0.72}
           maxDistance={3.2}
-          maxPolarAngle={Math.PI / 2 - 0.06}
+          maxPolarAngle={Math.PI / 2 - 0.05}
         />
       </Canvas>
     </div>

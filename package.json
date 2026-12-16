@@ -17,9 +17,12 @@
   "dependencies": {
     "@react-three/drei": "^10.0.0",
     "@react-three/fiber": "^9.0.0",
+    "lucide-react": "^1.93.0",
     "lz-string": "^1.5.0",
+    "motion": "^15.0.3",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
+    "sonner": "^2.0.8",
     "three": "^0.174.0",
     "three-stdlib": "^2.35.14",
     "zustand": "^5.0.0"

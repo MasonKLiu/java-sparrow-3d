@@ -105,11 +105,11 @@ function sampleMorphColor(palette, u, v) {
   b = lerp(b, palette.cap[2], capMask);
 
   // Iconic Java Sparrow oval white cheek patch right below the eye!
-  // Eye is around u ~ 0.18, v ~ 0.80; cheek sits directly below/slightly behind eye: u ~ 0.23, v ~ 0.69
-  const dx = (u - 0.24) / 0.12;
-  const dy = (v - 0.69) / 0.085;
+  // With lofted mesh y_min ~ -0.168, y_max ~ 0.288: eye is around u ~ 0.11, cheek sits at u ~ 0.17, v ~ 0.72
+  const dx = (u - 0.17) / 0.095;
+  const dy = (v - 0.72) / 0.085;
   const cheekDist = Math.hypot(dx, dy);
-  const cheekMask = smoothstep(1.04, 0.74, cheekDist);
+  const cheekMask = smoothstep(1.04, 0.72, cheekDist);
   r = lerp(r, palette.cheek[0], cheekMask);
   g = lerp(g, palette.cheek[1], cheekMask);
   b = lerp(b, palette.cheek[2], cheekMask);
